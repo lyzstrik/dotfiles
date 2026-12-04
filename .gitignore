@@ -1,0 +1,59 @@
+# Logs, sockets, locks, temp files
+*.log
+*.sock
+*.lock
+*.pid
+*.tmp
+*.bak
+*.backup
+*~
+.DS_Store
+
+# Runtime caches & generated files
+.cache/
+__pycache__/
+*.pyc
+node_modules/
+.venv/
+.uuid
+runtime.toml
+schema.json
+
+# Databases & local state
+*.sqlite
+*.sqlite3
+*.sqlite-shm
+*.sqlite-wal
+*.db
+*.db-shm
+*.db-wal
+
+# Secrets, credentials, tokens & SSH keys (strict blocklist)
+.credentials.json
+.env
+.env.local
+.zshrc.local
+.gitconfig.local
+*.key
+*.token
+*.pem
+*.pfx
+id_rsa
+id_ed25519
+hosts.yml
+provider-config.yaml
+
+# Machine-local Hyprland overrides
+gpu.conf
+host.conf
+local.conf
+hyprlock-local.conf
+.host-env
+
+# Chromium / Electron runtime caches
+GPUCache/
+Code\ Cache/
+DawnGraphiteCache/
+DawnWebGPUCache/
+Crashpad/
+Dictionaries/

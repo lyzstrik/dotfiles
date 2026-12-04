@@ -1,0 +1,6 @@
+# NVIDIA Pascal legacy drivers (GTX 1050 / 1060 / 1070 / 1080 -> 580xx branch)
+egl-wayland
+nvidia-settings
+aur:lib32-nvidia-580xx-utils
+aur:nvidia-580xx-dkms
+aur:nvidia-580xx-utils

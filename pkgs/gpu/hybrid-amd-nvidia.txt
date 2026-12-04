@@ -1,0 +1,11 @@
+# Hybrid AMD iGPU + NVIDIA dGPU laptops (e.g. ASUS ROG Zephyrus G15)
+amd-ucode
+egl-wayland
+lib32-nvidia-utils
+lib32-vulkan-radeon
+libva-mesa-driver
+mesa
+nvidia-open-dkms
+nvidia-settings
+nvidia-utils
+vulkan-radeon

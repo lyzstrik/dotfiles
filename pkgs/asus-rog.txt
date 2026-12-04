@@ -1,0 +1,4 @@
+# ASUS ROG laptop management (fan curves, MUX/GPU switching, Aura)
+asusctl
+rog-control-center
+aur:supergfxctl

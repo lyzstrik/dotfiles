@@ -1,0 +1,289 @@
+"$schema" = 'https://starship.rs/config-schema.json'
+
+scan_timeout = 100
+command_timeout = 300
+add_newline = false
+palette = "iceberg"
+follow_symlinks = false
+
+format = """
+$os\
+$username\
+$hostname\
+$directory\
+${custom.github}\
+${custom.gitlab}\
+${custom.git_other}\
+$git_branch\
+$git_status\
+$fill\
+$c\
+$golang\
+$python\
+$rust\
+$nodejs\
+$bun\
+$helm\
+$kubernetes\
+${custom.ansible}\
+${custom.opentofu}\
+$docker_context\
+$line_break\
+$character\
+"""
+
+[fill]
+symbol = " "
+
+[aws]
+symbol = " "
+
+[battery]
+full_symbol = '󰁹 '
+charging_symbol = '󰂄 '
+discharging_symbol = '󰂃 '
+unknown_symbol = '󰁽 '
+empty_symbol = '󰂎 '
+format = '[$symbol$percentage ]($style) '
+disabled = false
+
+[[battery.display]]
+threshold = 20
+style = "bold green"
+
+[buf]
+symbol = " "
+
+[bun]
+symbol = " "
+
+[c]
+symbol = " "
+
+[cpp]
+symbol = " "
+
+[cmake]
+symbol = " "
+
+[conda]
+symbol = " "
+
+[crystal]
+symbol = " "
+
+[dart]
+symbol = " "
+
+[deno]
+symbol = " "
+
+[directory]
+read_only = " 󰌾"
+truncation_length = 8
+truncation_symbol = '…/'
+
+[docker_context]
+symbol = " "
+
+[elixir]
+symbol = " "
+
+[elm]
+symbol = " "
+
+[fennel]
+symbol = " "
+
+[fortran]
+symbol = " "
+
+[fossil_branch]
+symbol = " "
+
+[gcloud]
+symbol = " "
+
+[git_branch]
+symbol = " "
+style = "bold purple"
+format = "[$symbol$branch]($style) "
+
+[git_status]
+format = "([$all_status$ahead_behind]($style) )"
+style = "bold red"
+staged = "[+$count](green) "
+modified = "[!$count](yellow) "
+untracked = "[?$count](cyan) "
+deleted = "[-$count](red) "
+
+[git_commit]
+tag_symbol = '  '
+
+[golang]
+symbol = " "
+
+[gradle]
+symbol = " "
+
+[guix_shell]
+symbol = " "
+
+[haskell]
+symbol = " "
+
+[haxe]
+symbol = " "
+
+[hg_branch]
+symbol = " "
+
+[hostname]
+ssh_only = true
+format = "[@$hostname ]($style) "
+style = "bold bright_black"
+
+[java]
+symbol = " "
+
+[julia]
+symbol = " "
+
+[kotlin]
+symbol = " "
+
+[lua]
+symbol = " "
+
+[localip]
+ssh_only = false
+format = "[[󰩟 $localipv4 ]($style)]($style)"
+style = "bold bright_black"
+disabled = false
+
+[memory_usage]
+symbol = "󰍛 "
+
+[meson]
+symbol = "󰔷 "
+
+[nim]
+symbol = "󰆥 "
+
+[nix_shell]
+symbol = " "
+
+[nodejs]
+symbol = " "
+
+[ocaml]
+symbol = " "
+
+[os]
+disabled = false
+
+[os.symbols]
+Arch = " "
+
+[package]
+symbol = "󰏗 "
+
+[perl]
+symbol = " "
+
+[php]
+symbol = " "
+
+[pijul_channel]
+symbol = " "
+
+[pixi]
+symbol = "󰏗 "
+
+[python]
+symbol = " "
+
+[rlang]
+symbol = "󰟔 "
+
+[ruby]
+symbol = " "
+
+[rust]
+symbol = "󱘗 "
+
+[scala]
+symbol = " "
+
+[status]
+symbol = " "
+
+[swift]
+symbol = " "
+
+[username]
+style_user = "bold blue"
+style_root = "bold red"
+format = "[$user]($style) "
+show_always = true
+
+[time]
+disabled = false
+time_format = "%R"
+style = "bold bright_black"
+format = "[[󱑎 $time ]($style)]($style)"
+
+[xmake]
+symbol = " "
+
+[zig]
+symbol = " "
+
+[custom.gitlab]
+description = "Logo GitLab"
+when = 'git config --get remote.origin.url | grep -qi "gitlab"'
+command = 'echo " "'
+style = "bold #fc6d26"
+format = "[$output ]($style)"
+
+[custom.github]
+description = "Logo GitHub"
+when = 'git config --get remote.origin.url | grep -qi "github"'
+command = 'echo " "'
+style = "bold white"
+format = "[$output ]($style)"
+
+[custom.git_other]
+description = "Logo Git by default"
+when = 'git rev-parse --is-inside-work-tree 2>/dev/null && ! git config --get remote.origin.url | grep -qiE "github|gitlab"'
+command = 'echo " "'
+style = "bold bright_black"
+format = "[$output ]($style)"
+
+[custom.ansible]
+description = "Ansible)"
+detect_files = ["ansible.cfg", "playbook.yml", "site.yml", "inventory.ini", "inventory.yml"]
+detect_folders = ["roles", "group_vars", "host_vars"]
+symbol = "󱂚 "
+style = "bold red"
+format = "[$symbol]($style)"
+
+[custom.opentofu]
+description = "Tofu / Terraform"
+detect_extensions = ["tf", "tofu"]
+symbol = "󱁢 "
+style = "bold purple"
+format = "[$symbol]($style)"
+
+[palettes.iceberg]
+foreground = "#c6c8d1"
+background = "#161821"
+black = "#1e2132"
+red = "#e27878"
+green = "#b4be82"
+yellow = "#e2a478"
+blue = "#84a0c6"
+purple = "#a093c7"
+cyan = "#89b8c2"
+white = "#c6c8d1"
+bright_black = "#6b7089"

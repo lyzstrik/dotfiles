@@ -1,0 +1,6 @@
+# NVIDIA Turing+ open kernel module drivers (RTX 20xx/30xx/40xx/50xx)
+egl-wayland
+lib32-nvidia-utils
+nvidia-open-dkms
+nvidia-settings
+nvidia-utils

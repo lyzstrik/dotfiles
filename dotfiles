@@ -1,0 +1,658 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+DOTFILES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+export DOTFILES_DIR
+
+# shellcheck source=lib/common.sh
+source "$DOTFILES_DIR/lib/common.sh"
+# shellcheck source=lib/hardware.sh
+source "$DOTFILES_DIR/lib/hardware.sh"
+# shellcheck source=lib/profiles.sh
+source "$DOTFILES_DIR/lib/profiles.sh"
+# shellcheck source=lib/packages.sh
+source "$DOTFILES_DIR/lib/packages.sh"
+
+usage() {
+    cat <<'EOF'
+Usage: ./dotfiles <command> [options]
+
+Commands:
+  install [--profile <name>] [--profiles-repo <url>] [--no-pkgs] [--no-system]
+      Full bootstrap on a fresh Arch Linux machine.
+  pull | update [--no-pkgs]
+      Import updates from dotfiles + private profiles repo onto this PC
+      (pulls repos, re-stows active profile, installs missing profile packages).
+  sync | push
+      Export changes from this PC: interactively route new packages into
+      shared bundles (public dotfiles) or personal profiles (private repo),
+      scan for secrets, and commit/push.
+  stow [all | minimal | desktop | unstow | --profile <name> | <pkg>...]
+      Link or unlink configs from configs/ using GNU Stow (--no-folding).
+  profile <list | show [name] | use <name> | init [url] | add-pkg <profile> <pkg> | exclude-pkg <profile> <pkg> | pull | push>
+      Manage machine profiles and private profiles backend.
+  doctor
+      Run profile-aware health, symlink, GPU, audio, and security diagnostics.
+  check-secrets
+      Scan repository for leaked API keys, passwords, or hardcoded /home paths.
+EOF
+}
+
+# Dynamic backup of any conflicting non-symlink files before running stow
+backup_conflicts_for_packages() {
+    local -a pkgs=("$@")
+    local backup_dir
+    backup_dir="$HOME/.dotfiles_backup_$(date +%Y%m%d_%H%M%S)"
+    local backed_up=0
+
+    local pkg pkg_dir rel target
+    for pkg in "${pkgs[@]}"; do
+        pkg_dir="$DOTFILES_DIR/configs/$pkg"
+        [ -d "$pkg_dir" ] || continue
+        while IFS= read -r rel; do
+            target="$HOME/$rel"
+            if [ -e "$target" ] && [ ! -L "$target" ]; then
+                mkdir -p "$backup_dir/$(dirname "$rel")"
+                mv "$target" "$backup_dir/$rel"
+                log_warn "Backed up conflicting file: ~/$rel -> $backup_dir/$rel"
+                backed_up=$((backed_up + 1))
+            fi
+        done < <(cd "$pkg_dir" && find . -type f -o -type l | sed 's|^\./||')
+    done
+
+    if [ "$backed_up" -gt 0 ]; then
+        log_ok "Backed up $backed_up conflicting file(s) to $backup_dir"
+    fi
+}
+
+cmd_stow() {
+    if ! command -v stow >/dev/null 2>&1; then
+        log_err "GNU Stow is not installed. Run: sudo pacman -S stow"
+        exit 1
+    fi
+
+    local action="${1:-auto}"
+    local -a pkgs=()
+
+    case "$action" in
+        auto)
+            local active
+            active=$(get_active_profile)
+            if [ -n "$active" ] && load_profile "$active" 2>/dev/null; then
+                pkgs=("${STOW_PACKAGES[@]}")
+                log_info "Stowing packages for active profile '$active'..."
+            else
+                mapfile -t pkgs < <(find "$DOTFILES_DIR/configs" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | LC_ALL=C sort)
+                log_info "Stowing all packages in configs/..."
+            fi
+            ;;
+        --profile)
+            local pname="${2:-}"
+            [ -z "$pname" ] && { log_err "Missing profile name."; exit 1; }
+            load_profile "$pname"
+            pkgs=("${STOW_PACKAGES[@]}")
+            log_info "Stowing packages for profile '$pname'..."
+            ;;
+        all)
+            mapfile -t pkgs < <(find "$DOTFILES_DIR/configs" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | LC_ALL=C sort)
+            ;;
+        minimal)
+            pkgs=(git starship tmux yazi zsh)
+            ;;
+        desktop)
+            mapfile -t pkgs < <(find "$DOTFILES_DIR/configs" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | LC_ALL=C sort)
+            ;;
+        unstow|delete|-D)
+            mapfile -t pkgs < <(find "$DOTFILES_DIR/configs" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | LC_ALL=C sort)
+            log_info "Unstowing all packages from $HOME..."
+            stow --no-folding -d "$DOTFILES_DIR/configs" -t "$HOME" -D "${pkgs[@]}" 2>/dev/null || true
+            log_ok "Unstow complete."
+            return 0
+            ;;
+        *)
+            pkgs=("$@")
+            ;;
+    esac
+
+    if [ ${#pkgs[@]} -eq 0 ]; then
+        log_warn "No stow packages selected."
+        return 0
+    fi
+
+    backup_conflicts_for_packages "${pkgs[@]}"
+    stow --no-folding -v -R -d "$DOTFILES_DIR/configs" -t "$HOME" "${pkgs[@]}"
+    log_ok "Stowed (${#pkgs[@]} packages) with --no-folding."
+}
+
+select_profile_interactive() {
+    local detected_form="$1"
+    local -a profiles=()
+    mapfile -t profiles < <(list_available_profiles)
+
+    if [ ${#profiles[@]} -eq 0 ]; then
+        echo "$detected_form"
+        return 0
+    fi
+
+    echo -e "\n${BOLD}Available profiles:${RESET}" >&2
+    local i=1 p
+    for p in "${profiles[@]}"; do
+        load_profile "$p" 2>/dev/null || true
+        printf '  %d) %-12s - %s\n' "$i" "$p" "${PROFILE_DESCRIPTION:-Machine profile}" >&2
+        i=$((i + 1))
+    done
+
+    local choice
+    read -rp "Select profile [1-${#profiles[@]}] (Default: $detected_form): " choice
+    if [ -z "$choice" ]; then
+        echo "$detected_form"
+    elif [[ "$choice" =~ ^[0-9]+$ ]] && [ "$choice" -ge 1 ] && [ "$choice" -le "${#profiles[@]}" ]; then
+        echo "${profiles[$((choice - 1))]}"
+    else
+        echo "$choice"
+    fi
+}
+
+cmd_install() {
+    local profile_arg=""
+    local profiles_repo_arg=""
+    local skip_pkgs=false
+    local skip_system=false
+
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --profile)       profile_arg="${2:-}"; shift 2 ;;
+            --profiles-repo) profiles_repo_arg="${2:-}"; shift 2 ;;
+            --no-pkgs)       skip_pkgs=true; shift ;;
+            --no-system)     skip_system=true; shift ;;
+            *) log_err "Unknown option: $1"; exit 1 ;;
+        esac
+    done
+
+    echo -e "${BLUE}${BOLD}==> Arch Linux Modular Dotfiles Bootstrap${RESET}"
+
+    if [ ! -f /etc/arch-release ]; then
+        log_warn "This installer is designed for Arch Linux."
+        confirm "Proceed anyway?" "N" || exit 1
+    fi
+
+    # 1. Base bootstrap tools
+    log_section "[1/7] Verifying Base Bootstrap Tools"
+    local -a missing_base=()
+    local tool
+    for tool in stow git zsh jq curl sudo base-devel pciutils python; do
+        if ! pacman -Q "$tool" >/dev/null 2>&1 && ! command -v "$tool" >/dev/null 2>&1; then
+            missing_base+=("$tool")
+        fi
+    done
+    if [ ${#missing_base[@]} -gt 0 ]; then
+        log_info "Installing missing base tools: ${missing_base[*]}"
+        sudo pacman -S --needed --noconfirm "${missing_base[@]}"
+    else
+        log_ok "Base bootstrap tools ready."
+    fi
+
+    # 2. Private Profiles Backend
+    log_section "[2/7] Connecting Personal Profiles Backend"
+    init_profiles_backend "$profiles_repo_arg"
+
+    # 3. Hardware Detection & Profile Selection
+    log_section "[3/7] Hardware Detection & Profile Selection"
+    local detected_form detected_gpu is_rog=false
+    detected_form=$(detect_form_factor)
+    detected_gpu=$(detect_gpu_profile)
+    detect_is_asus_rog && is_rog=true
+
+    log_info "Detected form factor : $detected_form"
+    log_info "Detected GPU profile : $detected_gpu"
+    [ "$is_rog" = true ] && log_info "Detected ASUS ROG hardware"
+
+    local selected_profile="$profile_arg"
+    if [ -z "$selected_profile" ]; then
+        selected_profile=$(select_profile_interactive "$detected_form")
+    fi
+
+    load_profile "$selected_profile"
+    save_active_profile "$selected_profile"
+    log_ok "Active profile set to '$selected_profile' (${#PKG_BUNDLES[@]} bundles, ${#STOW_PACKAGES[@]} stow modules)."
+
+    # Optional interactive bundle tweaking during install
+    if confirm "Customize package bundles for '$selected_profile' before installing?" "N"; then
+        local -a all_bundles=()
+        mapfile -t all_bundles < <(list_available_bundles)
+        local b
+        for b in "${all_bundles[@]}"; do
+            local active_mark="N"
+            if printf '%s\n' "${PKG_BUNDLES[@]}" | grep -qx "$b"; then
+                active_mark="Y"
+            fi
+            if confirm "  Include bundle '$b'?" "$active_mark"; then
+                if [ "$active_mark" = "N" ]; then
+                    modify_profile_array "$selected_profile" "PKG_BUNDLES" "add" "$b"
+                fi
+            else
+                if [ "$active_mark" = "Y" ]; then
+                    modify_profile_array "$selected_profile" "PKG_BUNDLES" "remove" "$b"
+                fi
+            fi
+        done
+        load_profile "$selected_profile"
+    fi
+
+    # 4. Package Provisioning
+    log_section "[4/7] Package Provisioning"
+    local effective_gpu="$GPU_PROFILE"
+    [ "$effective_gpu" = "auto" ] && effective_gpu="$detected_gpu"
+    resolve_profile_packages "$selected_profile" "$effective_gpu"
+
+    log_info "Resolved packages: ${#RESOLVED_PACMAN_PKGS[@]} official, ${#RESOLVED_AUR_PKGS[@]} AUR (excluding ${#EXCLUDE_PKGS[@]})."
+    if [ "$skip_pkgs" = false ] && confirm "Install resolved packages for profile '$selected_profile'?" "Y"; then
+        install_package_lists RESOLVED_PACMAN_PKGS RESOLVED_AUR_PKGS
+    else
+        log_info "Skipping package installation."
+    fi
+
+    # 5. Shell Toolchains & Local Env Template
+    log_section "[5/7] Shell Plugins & Local Environment"
+    if [ ! -d "$HOME/.oh-my-zsh" ]; then
+        log_info "Installing Oh-My-Zsh..."
+        git clone --depth=1 https://github.com/ohmyzsh/ohmyzsh.git "$HOME/.oh-my-zsh"
+        log_ok "Oh-My-Zsh installed."
+    else
+        log_ok "Oh-My-Zsh already installed."
+    fi
+
+    if [ ! -d "$HOME/.tmux/plugins/tpm" ]; then
+        log_info "Installing Tmux Plugin Manager (TPM)..."
+        git clone --depth=1 https://github.com/tmux-plugins/tpm "$HOME/.tmux/plugins/tpm"
+        log_ok "TPM installed."
+    else
+        log_ok "TPM already installed."
+    fi
+
+    if [ ! -f "$HOME/.env.local" ] && [ -f "$DOTFILES_DIR/.env.example" ]; then
+        cp "$DOTFILES_DIR/.env.example" "$HOME/.env.local"
+        log_ok "Created ~/.env.local from template."
+    fi
+
+    # 6. Stow Configs & Apply Hardware/Profile Overrides
+    log_section "[6/7] Stowing Configs & Applying Overrides"
+    cmd_stow --profile "$selected_profile"
+
+    local proot
+    proot=$(get_profiles_root)
+    apply_hypr_hardware_configs "$effective_gpu" "$FORM_FACTOR" "$proot" "$selected_profile"
+    apply_profile_personal_overrides "$selected_profile"
+
+    systemctl --user enable pipewire pipewire-pulse wireplumber 2>/dev/null || true
+
+    # 7. Optional System-Level Provisioning
+    log_section "[7/7] System Provisioning (/etc)"
+    if [ "$skip_system" = false ] && confirm "Run system/install-system.sh (Greetd, NVIDIA modeset, services, groups)?" "Y"; then
+        sudo "$DOTFILES_DIR/system/install-system.sh" --user "$USER" --profile-file "$(get_profile_file "$selected_profile")"
+    fi
+
+    echo -e "\n${GREEN}${BOLD}✨ Setup complete for profile '$selected_profile'!${RESET}"
+    echo "Next steps:"
+    echo "  • Set ZSH as default shell : chsh -s \$(which zsh)"
+    echo "  • Verify everything        : ./dotfiles doctor"
+    echo "  • Pull future updates      : ./dotfiles pull"
+    echo "  • Export local changes     : ./dotfiles sync"
+}
+
+cmd_pull() {
+    local skip_pkgs=false
+    [ "${1:-}" = "--no-pkgs" ] && skip_pkgs=true
+
+    local active
+    active=$(get_active_profile)
+    if [ -z "$active" ]; then
+        log_err "No active profile set on this machine. Run: ./dotfiles profile use <desktop|laptop>"
+        exit 1
+    fi
+
+    log_section "Pulling Updates for Profile '$active'"
+    log_info "Updating dotfiles repository..."
+    git -C "$DOTFILES_DIR" pull --rebase
+    pull_profiles_backend
+
+    load_profile "$active"
+    local effective_gpu="$GPU_PROFILE"
+    [ "$effective_gpu" = "auto" ] && effective_gpu=$(detect_gpu_profile)
+
+    log_section "Re-stowing Configs & Refreshing Overrides"
+    cmd_stow --profile "$active"
+    apply_hypr_hardware_configs "$effective_gpu" "$FORM_FACTOR" "$(get_profiles_root)" "$active"
+    apply_profile_personal_overrides "$active"
+
+    if [ "$skip_pkgs" = false ]; then
+        log_section "Checking Package Diff for Profile '$active'"
+        resolve_profile_packages "$active" "$effective_gpu"
+
+        local -a missing_pacman=()
+        local -a missing_aur=()
+        local p
+        for p in "${RESOLVED_PACMAN_PKGS[@]}"; do
+            pacman -Q "$p" >/dev/null 2>&1 || missing_pacman+=("$p")
+        done
+        for p in "${RESOLVED_AUR_PKGS[@]}"; do
+            pacman -Q "$p" >/dev/null 2>&1 || missing_aur+=("$p")
+        done
+
+        if [ ${#missing_pacman[@]} -eq 0 ] && [ ${#missing_aur[@]} -eq 0 ]; then
+            log_ok "All packages for profile '$active' are already installed."
+        else
+            [ ${#missing_pacman[@]} -gt 0 ] && echo -e "${GREEN}Missing official (${#missing_pacman[@]}):${RESET} ${missing_pacman[*]}"
+            [ ${#missing_aur[@]} -gt 0 ] && echo -e "${CYAN}Missing AUR (${#missing_aur[@]}):${RESET} ${missing_aur[*]}"
+            if confirm "Install missing packages for '$active'?" "Y"; then
+                install_package_lists missing_pacman missing_aur
+            fi
+        fi
+    fi
+
+    log_section "Running Post-Update Health Check"
+    cmd_doctor
+}
+
+cmd_sync() {
+    local active
+    active=$(get_active_profile)
+    if [ -z "$active" ]; then
+        log_err "No active profile set on this machine. Run: ./dotfiles profile use <desktop|laptop>"
+        exit 1
+    fi
+
+    load_profile "$active"
+    log_section "Synchronizing From Profile '$active'"
+
+    # 1. Discover newly installed packages not yet routed anywhere
+    local -a unclassified=()
+    mapfile -t unclassified < <(find_unclassified_packages "$active")
+
+    if [ ${#unclassified[@]} -gt 0 ]; then
+        log_info "Found ${#unclassified[@]} newly installed package(s) not yet assigned to a bundle or profile:"
+        printf '  • %s\n' "${unclassified[@]}"
+
+        if confirm "Interactively assign these packages to shared bundles or personal profiles?" "Y"; then
+            local -a all_bundles=()
+            mapfile -t all_bundles < <(list_available_bundles)
+            local -a all_profiles=()
+            mapfile -t all_profiles < <(list_available_profiles)
+
+            local pkg route target
+            for pkg in "${unclassified[@]}"; do
+                echo -e "\n${BOLD}Package: ${CYAN}$pkg${RESET}"
+                echo "  [b] Add to a shared dotfiles bundle (${all_bundles[*]})"
+                echo "  [p] Add to a personal profile (${all_profiles[*]} or 'all')"
+                echo "  [i] Ignore locally on '$active' (never ask again)"
+                echo "  [s] Skip for now"
+                read -rp "Route '$pkg' [b/p/i/S]: " route
+                case "${route:-s}" in
+                    b|B)
+                        read -rp "  Target bundle (${all_bundles[*]}): " target
+                        if [ -n "$target" ]; then
+                            add_pkg_to_bundle "$target" "$pkg"
+                            log_ok "Added '$pkg' -> pkgs/${target}.txt (public dotfiles)"
+                        fi
+                        ;;
+                    p|P)
+                        read -rp "  Target profile (${all_profiles[*]} or 'all'): " target
+                        if [ "$target" = "all" ]; then
+                            local pr
+                            for pr in "${all_profiles[@]}"; do
+                                modify_profile_array "$pr" "EXTRA_PKGS" "add" "$pkg"
+                            done
+                            log_ok "Added '$pkg' -> all personal profiles"
+                        elif [ -n "$target" ]; then
+                            modify_profile_array "$target" "EXTRA_PKGS" "add" "$pkg"
+                            log_ok "Added '$pkg' -> profile '$target' (private repo)"
+                        fi
+                        ;;
+                    i|I)
+                        modify_profile_array "$active" "IGNORED_PKGS" "add" "$pkg"
+                        log_ok "Ignored '$pkg' on profile '$active'"
+                        ;;
+                    *)
+                        log_info "Skipped '$pkg'"
+                        ;;
+                esac
+            done
+        fi
+    else
+        log_ok "All installed packages are already classified."
+    fi
+
+    # 2. Push private profiles repo changes
+    log_section "Private Profiles Repository"
+    push_profiles_backend "chore(profiles): sync updates from $active"
+
+    # 3. Scan & push public dotfiles repo changes
+    log_section "Public Dotfiles Repository"
+    if [ -z "$(git -C "$DOTFILES_DIR" status --short)" ]; then
+        log_ok "Public dotfiles repository is clean."
+        return 0
+    fi
+
+    git -C "$DOTFILES_DIR" status --short
+    if confirm "View git diff before committing?" "N"; then
+        git -C "$DOTFILES_DIR" diff
+    fi
+
+    scan_repo_for_secrets "$DOTFILES_DIR" "true"
+
+    if confirm "Commit and push changes to public dotfiles repo?" "Y"; then
+        local msg
+        read -rp "Commit message (Default: 'chore: sync dotfiles and package bundles'): " msg
+        msg="${msg:-chore: sync dotfiles and package bundles}"
+        git -C "$DOTFILES_DIR" add -A
+        git -C "$DOTFILES_DIR" commit -m "$msg"
+        if git -C "$DOTFILES_DIR" remote | grep -q '^origin$'; then
+            git -C "$DOTFILES_DIR" push
+            log_ok "Pushed public dotfiles repository."
+        fi
+    fi
+}
+
+cmd_profile() {
+    local sub="${1:-list}"
+    shift || true
+    case "$sub" in
+        list)
+            local active
+            active=$(get_active_profile)
+            log_section "Available Profiles ($(get_profiles_dir))"
+            local p
+            while IFS= read -r p; do
+                load_profile "$p" 2>/dev/null || true
+                if [ "$p" = "$active" ]; then
+                    printf '  * %-12s (active) - %s\n' "$p" "${PROFILE_DESCRIPTION:-}"
+                else
+                    printf '    %-12s          - %s\n' "$p" "${PROFILE_DESCRIPTION:-}"
+                fi
+            done < <(list_available_profiles)
+            ;;
+        show)
+            local name="${1:-$(get_active_profile)}"
+            [ -z "$name" ] && { log_err "Specify a profile name."; exit 1; }
+            load_profile "$name"
+            resolve_profile_packages "$name"
+            echo -e "${BOLD}Profile:${RESET}      $PROFILE_NAME ($PROFILE_DESCRIPTION)"
+            echo -e "${BOLD}Form Factor:${RESET}  $FORM_FACTOR"
+            echo -e "${BOLD}GPU:${RESET}          $GPU_PROFILE"
+            echo -e "${BOLD}Bundles:${RESET}      ${PKG_BUNDLES[*]:-none}"
+            echo -e "${BOLD}Extra Pkgs:${RESET}   ${EXTRA_PKGS[*]:-none}"
+            echo -e "${BOLD}Excluded:${RESET}     ${EXCLUDE_PKGS[*]:-none}"
+            echo -e "${BOLD}Stow Modules:${RESET} ${STOW_PACKAGES[*]:-none}"
+            echo -e "${BOLD}Resolved:${RESET}     ${#RESOLVED_PACMAN_PKGS[@]} official, ${#RESOLVED_AUR_PKGS[@]} AUR"
+            ;;
+        use)
+            local name="${1:-}"
+            [ -z "$name" ] && { log_err "Usage: ./dotfiles profile use <name>"; exit 1; }
+            load_profile "$name"
+            save_active_profile "$name"
+            log_ok "Active profile switched to '$name'. Run './dotfiles pull' to apply."
+            ;;
+        init)
+            init_profiles_backend "${1:-}"
+            ;;
+        add-pkg)
+            local pname="${1:-}" pkg="${2:-}"
+            [ -z "$pname" ] || [ -z "$pkg" ] && { log_err "Usage: ./dotfiles profile add-pkg <profile> <pkg|aur:pkg>"; exit 1; }
+            modify_profile_array "$pname" "EXTRA_PKGS" "add" "$pkg"
+            modify_profile_array "$pname" "EXCLUDE_PKGS" "remove" "${pkg#aur:}"
+            log_ok "Added '$pkg' to profile '$pname'."
+            ;;
+        exclude-pkg)
+            local pname="${1:-}" pkg="${2:-}"
+            [ -z "$pname" ] || [ -z "$pkg" ] && { log_err "Usage: ./dotfiles profile exclude-pkg <profile> <pkg>"; exit 1; }
+            modify_profile_array "$pname" "EXCLUDE_PKGS" "add" "${pkg#aur:}"
+            modify_profile_array "$pname" "EXTRA_PKGS" "remove" "$pkg"
+            log_ok "Excluded '$pkg' from profile '$pname'."
+            ;;
+        pull)
+            pull_profiles_backend
+            ;;
+        push)
+            push_profiles_backend "${1:-chore(profiles): update profiles}"
+            ;;
+        *)
+            log_err "Unknown profile subcommand: $sub"
+            usage
+            exit 1
+            ;;
+    esac
+}
+
+cmd_doctor() {
+    local errors=0 warnings=0
+    pass() { echo -e "  ${GREEN}[✓]${RESET} $1"; }
+    warn() { echo -e "  ${YELLOW}[!]${RESET} $1"; warnings=$((warnings + 1)); }
+    fail() { echo -e "  ${RED}[✗]${RESET} $1"; errors=$((errors + 1)); }
+
+    echo -e "${BLUE}${BOLD}==> Dotfiles & System Diagnostics${RESET}"
+
+    # 1. Profile & Backend
+    echo -e "\n${BOLD}1. Profile & Sync Backend${RESET}"
+    load_backend_config
+    local active
+    active=$(get_active_profile)
+    if [ -n "$active" ] && load_profile "$active" 2>/dev/null; then
+        pass "Active profile: $active ($FORM_FACTOR, GPU: $GPU_PROFILE)"
+    else
+        warn "No active profile configured (run: ./dotfiles profile use <desktop|laptop>)"
+    fi
+    if [ "$PROFILES_BACKEND" = "git" ] && [ -d "$PROFILES_LOCAL_DIR/.git" ]; then
+        pass "Private profiles backend: git ($PROFILES_LOCAL_DIR)"
+    else
+        warn "Profiles backend is '$PROFILES_BACKEND' (run: ./dotfiles profile init <private-repo-url>)"
+    fi
+
+    # 2. Core CLI Tools
+    echo -e "\n${BOLD}2. Core CLI & Shell${RESET}"
+    local tool
+    for tool in stow git zsh starship tmux yazi; do
+        if command -v "$tool" >/dev/null 2>&1; then
+            pass "Tool '$tool' installed"
+        else
+            fail "Tool '$tool' missing"
+        fi
+    done
+    if [ -d "$HOME/.oh-my-zsh" ]; then
+        pass "Oh-My-Zsh installed"
+    else
+        warn "Oh-My-Zsh missing"
+    fi
+    if [ -d "$HOME/.tmux/plugins/tpm" ]; then
+        pass "Tmux TPM installed"
+    else
+        warn "Tmux TPM missing"
+    fi
+
+    # 3. Symlinks (no-folding check)
+    echo -e "\n${BOLD}3. Stow Symlinks${RESET}"
+    local target
+    for target in "$HOME/.zshrc" "$HOME/.gitconfig" "$HOME/.config/starship/starship.toml" "$HOME/.config/tmux/tmux.conf"; do
+        if [ -L "$target" ] && [ -e "$target" ]; then
+            pass "Linked: $target"
+        else
+            fail "Missing/broken symlink: $target"
+        fi
+    done
+    if [ "$FORM_FACTOR" != "minimal" ]; then
+        for target in "$HOME/.config/hypr/hyprland.conf" "$HOME/.config/hypr/gpu.conf" "$HOME/.config/hypr/host.conf" "$HOME/.config/ghostty/config" "$HOME/.config/wayle/config.toml"; do
+            if [ -e "$target" ]; then
+                pass "Present: $target"
+            else
+                fail "Missing desktop config: $target"
+            fi
+        done
+    fi
+
+    # 4. GPU & Hardware
+    echo -e "\n${BOLD}4. Hardware & Graphics${RESET}"
+    pass "Detected form factor: $(detect_form_factor), GPU: $(detect_gpu_profile)"
+    if lspci 2>/dev/null | grep -iq "nvidia"; then
+        if [ -f /etc/modprobe.d/nvidia.conf ] || [ "$(cat /sys/module/nvidia_drm/parameters/modeset 2>/dev/null || echo N)" = "Y" ]; then
+            pass "NVIDIA DRM modesetting enabled"
+        else
+            warn "NVIDIA DRM modesetting not configured (/etc/modprobe.d/nvidia.conf)"
+        fi
+    fi
+
+    # 5. Security & Repo Hygiene
+    echo -e "\n${BOLD}5. Security & Hygiene${RESET}"
+    if [ -f "$HOME/.gitconfig.local" ]; then
+        pass "Personal gitconfig.local present"
+    else
+        warn "Personal gitconfig.local missing (git user/email)"
+    fi
+    if [ -f "$HOME/.env.local" ]; then
+        pass "Local env file (.env.local) present"
+    else
+        warn "Local env file (.env.local) missing"
+    fi
+    if command -v ufw >/dev/null 2>&1 && systemctl is-active --quiet ufw 2>/dev/null; then
+        pass "UFW firewall active"
+    else
+        warn "UFW firewall not active"
+    fi
+    if scan_repo_for_secrets "$DOTFILES_DIR" "true" >/dev/null 2>&1; then
+        pass "Public dotfiles repo passed secret & path hygiene scan"
+    else
+        fail "Public dotfiles repo FAILED secret/path scan (run: ./dotfiles check-secrets)"
+    fi
+
+    echo -e "\n========================================================"
+    if [ "$errors" -eq 0 ] && [ "$warnings" -eq 0 ]; then
+        echo -e "${GREEN}${BOLD}ALL CHECKS PASSED!${RESET}"
+    elif [ "$errors" -eq 0 ]; then
+        echo -e "${YELLOW}${BOLD}Operational with $warnings warning(s).${RESET}"
+    else
+        echo -e "${RED}${BOLD}Found $errors error(s) and $warnings warning(s).${RESET}"
+    fi
+    echo "========================================================"
+    return "$errors"
+}
+
+main() {
+    local cmd="${1:-help}"
+    shift || true
+
+    case "$cmd" in
+        install)       cmd_install "$@" ;;
+        pull|update)   cmd_pull "$@" ;;
+        sync|push)     cmd_sync "$@" ;;
+        stow)          cmd_stow "$@" ;;
+        profile)       cmd_profile "$@" ;;
+        doctor)        cmd_doctor "$@" ;;
+        check-secrets) scan_repo_for_secrets "$DOTFILES_DIR" "true" ;;
+        help|--help|-h) usage ;;
+        *)
+            log_err "Unknown command: $cmd"
+            usage
+            exit 1
+            ;;
+    esac
+}
+
+main "$@"

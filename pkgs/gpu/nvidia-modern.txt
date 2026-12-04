@@ -1,0 +1,6 @@
+# NVIDIA Modern proprietary DKMS drivers (RTX 20xx/30xx/40xx/50xx)
+egl-wayland
+lib32-nvidia-utils
+nvidia-dkms
+nvidia-settings
+nvidia-utils

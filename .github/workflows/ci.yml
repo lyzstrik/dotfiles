@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  lint-and-security:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run ShellCheck on all shell scripts
+        run: |
+          shellcheck -x \
+            dotfiles \
+            install.sh \
+            stow.sh \
+            sync.sh \
+            doctor.sh \
+            lib/*.sh \
+            system/*.sh \
+            configs/hypr/.config/hypr/scripts/*.sh
+
+      - name: Validate JSON files
+        run: |
+          python3 -c '
+          import glob, json, sys
+          files = glob.glob("archinstall/*.json") + ["configs/zed/.config/zed/settings.json"]
+          for path in files:
+              with open(path, encoding="utf-8") as f:
+                  json.load(f)
+              print(f"OK: {path}")
+          '
+
+      - name: Run built-in secret & hardcoded-path scanner
+        run: ./dotfiles check-secrets

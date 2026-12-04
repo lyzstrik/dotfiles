@@ -1,0 +1,16 @@
+# Laptop hardware essentials (power, brightness, Wi-Fi, Bluetooth, fingerprint, audio)
+acpi
+bluez
+bluez-utils
+brightnessctl
+fprintd
+gnome-bluetooth-3.0
+iw
+libfprint
+power-profiles-daemon
+sof-firmware
+upower
+wavemon
+wireless-regdb
+wpa_supplicant
+aur:blueberry

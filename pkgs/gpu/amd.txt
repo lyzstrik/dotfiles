@@ -1,0 +1,7 @@
+# AMD Radeon GPU drivers (Mesa / RADV)
+amd-ucode
+lib32-vulkan-radeon
+libva-mesa-driver
+mesa
+mesa-vdpau
+vulkan-radeon

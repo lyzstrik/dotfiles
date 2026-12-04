@@ -1,0 +1,4 @@
+# Desktop-specific peripherals & display tools
+ddcutil
+gpu-screen-recorder
+solaar

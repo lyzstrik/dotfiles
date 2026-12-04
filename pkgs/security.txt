@@ -1,0 +1,22 @@
+# Security, pentesting, networking, and reverse engineering tools
+ethtool
+hashcat
+hydra
+impacket
+iperf3
+metasploit
+mtr
+nikto
+nmap
+openvpn
+pwndbg
+step-ca
+step-cli
+tailscale
+wireguard-tools
+wireshark-qt
+yubikey-manager
+aur:burpsuite
+aur:chisel
+aur:ffuf
+aur:nuclei

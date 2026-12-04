@@ -1,0 +1,8 @@
+# Gaming & Proton/Wine stack (requires [multilib] repository)
+discord
+lutris
+prismlauncher
+steam
+wine-staging
+winetricks
+aur:xpadneo-dkms

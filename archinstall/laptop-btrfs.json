@@ -1,0 +1,55 @@
+{
+  "audio": "pipewire",
+  "bootloader": "Grub",
+  "config_version": "3.0.0",
+  "filesystem": "btrfs",
+  "hostname": "arch-laptop",
+  "kernels": [
+    "linux-zen",
+    "linux-zen-headers"
+  ],
+  "locale_config": {
+    "kb_layout": "us",
+    "locale": "en_US.UTF-8"
+  },
+  "network_config": {
+    "type": "nm"
+  },
+  "packages": [
+    "base",
+    "base-devel",
+    "linux-firmware",
+    "linux-zen",
+    "linux-zen-headers",
+    "btrfs-progs",
+    "cryptsetup",
+    "tpm2-tools",
+    "sbctl",
+    "git",
+    "stow",
+    "zsh",
+    "neovim",
+    "curl",
+    "wget",
+    "jq",
+    "python",
+    "sudo",
+    "openssh",
+    "networkmanager",
+    "pipewire",
+    "pipewire-pulse",
+    "wireplumber",
+    "bluez",
+    "bluez-utils",
+    "brightnessctl",
+    "power-profiles-daemon"
+  ],
+  "profile_config": {
+    "profile": {
+      "custom_settings": {},
+      "details": [],
+      "main": "Minimal"
+    }
+  },
+  "timezone": "Europe/Paris"
+}

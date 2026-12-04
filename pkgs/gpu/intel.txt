@@ -1,0 +1,7 @@
+# Intel Integrated / Arc GPU drivers (Mesa / iHD)
+intel-media-driver
+intel-ucode
+lib32-vulkan-intel
+libva-intel-driver
+mesa
+vulkan-intel

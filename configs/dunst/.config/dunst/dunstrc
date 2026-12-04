@@ -1,0 +1,20 @@
+[global]
+    monitor = 0
+    follow = mouse
+    width = 300
+    # Nouvelle syntaxe pour la hauteur (0 pour min, 100 pour max)
+    height = (0, 100)
+    origin = top-right
+    # Nouvelle syntaxe pour l'offset (x, y)
+    offset = (10, 10)
+    notification_limit = 5
+    idle_threshold = 120
+    separator_height = 2
+    padding = 8
+    horizontal_padding = 8
+    text_icon_padding = 10
+    frame_width = 3
+    frame_color = "#eeeeee"
+    separator_color = frame
+    font = Monospace 10
+    format = "<b>%s</b>\n%b"

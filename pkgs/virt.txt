@@ -1,0 +1,6 @@
+# Virtualization & microVMs
+dnsmasq
+firecracker
+libvirt
+qemu-full
+virt-manager

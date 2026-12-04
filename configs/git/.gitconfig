@@ -1,0 +1,17 @@
+[init]
+	defaultBranch = main
+
+[pull]
+	rebase = true
+
+[core]
+	editor = nvim
+	autocrlf = input
+
+[push]
+	autoSetupRemote = true
+
+# Personal identity (name, email, signing key, SSH rewrites) lives outside
+# this public repo in ~/.gitconfig.local (synced via your private profiles repo).
+[include]
+	path = ~/.gitconfig.local
