@@ -23,9 +23,9 @@ dotfiles-profiles/
 │   └── laptop.conf
 └── overrides/
     ├── desktop/
-    │   └── hypr-local.conf      # e.g. monitor = DP-1, 3440x1440@160, 0x0, 1
+    │   └── hypr-local.lua       # e.g. hl.monitor({ output = "DP-1", mode = "3440x1440@160", ... })
     └── laptop/
-        ├── hypr-local.conf      # e.g. eDP-1 display + ROG keyboard tweaks
+        ├── hypr-local.lua       # e.g. eDP-1 display + ROG tweaks
         └── hyprlock-local.conf  # e.g. fingerprint sensor auth block
 ```
 

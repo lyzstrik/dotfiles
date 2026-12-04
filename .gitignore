@@ -47,6 +47,10 @@ provider-config.yaml
 gpu.conf
 host.conf
 local.conf
+gpu.lua
+host.lua
+local.lua
+hyprland-gui.lua
 hyprlock-local.conf
 .host-env
 

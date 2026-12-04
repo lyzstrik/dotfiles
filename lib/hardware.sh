@@ -98,23 +98,26 @@ apply_hypr_hardware_configs() {
 
     local gpu_tpl
     gpu_tpl=$(map_gpu_to_hypr_template "$gpu_profile")
-    if [ -f "$DOTFILES_DIR/hosts/gpu/${gpu_tpl}.conf" ]; then
-        cp "$DOTFILES_DIR/hosts/gpu/${gpu_tpl}.conf" "$hypr_dir/gpu.conf"
-        log_ok "Applied GPU Hyprland config ($gpu_tpl) -> ~/.config/hypr/gpu.conf"
+    if [ -f "$DOTFILES_DIR/hosts/gpu/${gpu_tpl}.lua" ]; then
+        cp "$DOTFILES_DIR/hosts/gpu/${gpu_tpl}.lua" "$hypr_dir/gpu.lua"
+        log_ok "Applied GPU Hyprland Lua config ($gpu_tpl) -> ~/.config/hypr/gpu.lua"
     fi
 
-    if [ -f "$DOTFILES_DIR/hosts/form-factor/${form_factor}.conf" ]; then
-        cp "$DOTFILES_DIR/hosts/form-factor/${form_factor}.conf" "$hypr_dir/host.conf"
-        log_ok "Applied form-factor Hyprland config ($form_factor) -> ~/.config/hypr/host.conf"
+    if [ -f "$DOTFILES_DIR/hosts/form-factor/${form_factor}.lua" ]; then
+        cp "$DOTFILES_DIR/hosts/form-factor/${form_factor}.lua" "$hypr_dir/host.lua"
+        log_ok "Applied form-factor Hyprland Lua config ($form_factor) -> ~/.config/hypr/host.lua"
     fi
 
-    # Machine-specific overrides from private profiles repo (or empty stub so Hyprland source never fails)
-    if [ -n "$profiles_dir" ] && [ -n "$profile_name" ] && [ -f "$profiles_dir/overrides/$profile_name/hypr-local.conf" ]; then
-        ln -sfn "$profiles_dir/overrides/$profile_name/hypr-local.conf" "$hypr_dir/local.conf"
-        log_ok "Linked personal override -> ~/.config/hypr/local.conf"
-    elif [ ! -e "$hypr_dir/local.conf" ]; then
-        printf '# Local machine-specific Hyprland overrides (e.g. monitor rules)\n' > "$hypr_dir/local.conf"
+    # Machine-specific overrides from private profiles repo (loaded optionally by hyprland.lua)
+    if [ -n "$profiles_dir" ] && [ -n "$profile_name" ] && [ -f "$profiles_dir/overrides/$profile_name/hypr-local.lua" ]; then
+        ln -sfn "$profiles_dir/overrides/$profile_name/hypr-local.lua" "$hypr_dir/local.lua"
+        log_ok "Linked personal override -> ~/.config/hypr/local.lua"
+    elif [ ! -e "$hypr_dir/local.lua" ]; then
+        printf '%s\n' '-- Local machine-specific Hyprland overrides (e.g. monitor rules)' > "$hypr_dir/local.lua"
     fi
+
+    # Clean up legacy .conf files so Hyprland stays strictly on Lua
+    rm -f "$hypr_dir/hyprland.conf" "$hypr_dir/gpu.conf" "$hypr_dir/host.conf" "$hypr_dir/local.conf"
 
     if [ -n "$profiles_dir" ] && [ -n "$profile_name" ] && [ -f "$profiles_dir/overrides/$profile_name/hyprlock-local.conf" ]; then
         ln -sfn "$profiles_dir/overrides/$profile_name/hyprlock-local.conf" "$hypr_dir/hyprlock-local.conf"

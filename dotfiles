@@ -579,7 +579,7 @@ cmd_doctor() {
         fi
     done
     if [ "$FORM_FACTOR" != "minimal" ]; then
-        for target in "$HOME/.config/hypr/hyprland.conf" "$HOME/.config/hypr/gpu.conf" "$HOME/.config/hypr/host.conf" "$HOME/.config/ghostty/config" "$HOME/.config/wayle/config.toml"; do
+        for target in "$HOME/.config/hypr/hyprland.lua" "$HOME/.config/hypr/gpu.lua" "$HOME/.config/hypr/host.lua" "$HOME/.config/ghostty/config" "$HOME/.config/wayle/config.toml"; do
             if [ -e "$target" ]; then
                 pass "Present: $target"
             else
