@@ -74,6 +74,48 @@ fi
 export do="--dry-run=client -o yaml"
 export now="--force --grace-period=0"
 
+# ArchKeeper optional post-update hook (toggle ON/OFF inside `archkeeper` -> Settings tab)
+_archkeeper_maybe_launch() {
+    local exit_code=$1
+    shift
+    [ "$exit_code" -ne 0 ] && return "$exit_code"
+    command -v archkeeper >/dev/null 2>&1 || return 0
+    archkeeper --check-hook || return 0
+
+    local should_trigger=false
+    if [ $# -eq 0 ]; then
+        should_trigger=true
+    else
+        case "$1" in
+            -S|-Sy|-Syu|-Su|-Syyu|-R|-Rs|-Rns|-U) should_trigger=true ;;
+            -S*) [[ "$1" != *s* && "$1" != *i* && "$1" != *l* ]] && should_trigger=true ;;
+        esac
+    fi
+
+    if [ "$should_trigger" = true ]; then
+        local reply
+        printf '\n\033[1;34m[ArchKeeper]\033[0m Open TUI to triage packages / clean caches? [Y/n]: '
+        read -r reply
+        if [[ -z "$reply" || "$reply" =~ ^[Yy]$ ]]; then
+            archkeeper --post-update
+        fi
+    fi
+}
+
+if command -v paru >/dev/null 2>&1; then
+    paru() {
+        command paru "$@"
+        _archkeeper_maybe_launch $? "$@"
+    }
+fi
+
+if command -v yay >/dev/null 2>&1; then
+    yay() {
+        command yay "$@"
+        _archkeeper_maybe_launch $? "$@"
+    }
+fi
+
 # Machine-specific environment & secrets (never committed to Git)
 [ -f "$HOME/.env.local" ] && source "$HOME/.env.local"
 [ -f "$HOME/.zshrc.local" ] && source "$HOME/.zshrc.local"
