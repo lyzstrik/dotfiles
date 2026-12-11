@@ -36,9 +36,10 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("/usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1")
     hl.exec_cmd('gsettings set org.gnome.desktop.interface color-scheme "prefer-dark"')
     hl.exec_cmd('gsettings set org.gnome.desktop.interface gtk-theme "adw-gtk3-dark"')
-    hl.exec_cmd(home .. "/.config/hypr/scripts/random_wallpaper.sh")
     hl.exec_cmd("command -v swaync >/dev/null 2>&1 && swaync || dunst")
     hl.exec_cmd("wayle panel start")
+    hl.exec_cmd(home .. "/.config/hypr/scripts/random_wallpaper.sh")
+    hl.exec_cmd("sleep 1.2 && command -v hyprgreet-sync >/dev/null 2>&1 && hyprgreet-sync")
 end)
 
 -- 4. SHARED ENVIRONMENT VARIABLES
@@ -105,8 +106,10 @@ hl.config({
     },
 
     misc = {
-        force_default_wallpaper = -1,
-        disable_hyprland_logo   = false,
+        force_default_wallpaper  = 0,
+        disable_hyprland_logo    = true,
+        disable_splash_rendering = true,
+        background_color         = 0x1e1f22,
     },
 
     xwayland = {
@@ -165,10 +168,10 @@ hl.gesture({
 -- 7. KEYBINDINGS
 hl.bind(mainMod .. " + Q",         hl.dsp.exec_cmd(terminal))
 hl.bind(mainMod .. " + C",         hl.dsp.window.close())
-hl.bind(mainMod .. " + M",         hl.dsp.exec_cmd("command -v hyprshutdown >/dev/null 2>&1 && hyprshutdown || hyprctl dispatch exit"))
+hl.bind(mainMod .. " + M",         hl.dsp.exec_cmd("uwsm stop || hyprctl dispatch exit"))
 hl.bind(mainMod .. " + E",         hl.dsp.exec_cmd(terminal .. " -e yazi"))
 hl.bind(mainMod .. " + V",         hl.dsp.window.float({ action = "toggle" }))
-hl.bind(mainMod .. " + L",         hl.dsp.exec_cmd("hyprlock"))
+hl.bind(mainMod .. " + L",         hl.dsp.exec_cmd("hyprgreet --lock"))
 hl.bind(mainMod .. " + R",         hl.dsp.exec_cmd(home .. "/.config/rofi/launchers/type-2/launcher.sh"))
 hl.bind(mainMod .. " + P",         hl.dsp.window.pseudo())
 hl.bind(mainMod .. " + J",         hl.dsp.layout("togglesplit"))
@@ -236,6 +239,18 @@ hl.window_rule({
     match = { class = "hyprland-run" },
     move  = "20 monitor_h-120",
     float = true,
+})
+
+hl.layer_rule({
+    name      = "wayle-bar-slide-top",
+    match     = { namespace = "^wayle-bar-.*" },
+    animation = "slide top",
+})
+
+hl.layer_rule({
+    name    = "hyprgreet-splash-instant",
+    match   = { namespace = "^hyprgreet-splash$" },
+    no_anim = true,
 })
 
 -- 9. MACHINE-SPECIFIC & HYPRMOD OVERRIDES (loaded last so they take precedence)

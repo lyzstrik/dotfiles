@@ -119,3 +119,7 @@ fi
 # Machine-specific environment & secrets (never committed to Git)
 [ -f "$HOME/.env.local" ] && source "$HOME/.env.local"
 [ -f "$HOME/.zshrc.local" ] && source "$HOME/.zshrc.local"
+
+# >>> zkeep dynamic completions >>>
+if command -v zkeep >/dev/null 2>&1; then source <(COMPLETE=zsh zkeep); fi
+# <<< zkeep dynamic completions <<<

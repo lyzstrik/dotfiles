@@ -61,8 +61,8 @@ right-click = ""
 border-color = "fg-default"
 icon-color = "fg-default"
 icon-bg-color = "fg-default"
-dropdown-lock-command = "hyprlock"
-dropdown-logout-command = "hyprctl exit"
+dropdown-lock-command = "hyprgreet --lock"
+dropdown-logout-command = "uwsm stop"
 
 [modules.hyprland-workspaces]
 min-workspace-count = 5

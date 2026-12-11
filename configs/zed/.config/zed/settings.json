@@ -17,12 +17,23 @@
     "dock": "left"
   },
   "agent_servers": {
+    "codex-acp": {
+      "type": "registry"
+    },
+    "claude-acp": {
+      "type": "registry"
+    },
+    "antigravity-acp": {
+      "type": "registry"
+    },
     "gemini": {
       "type": "registry"
     }
   },
   "agent": {
-    "sidebar_side": "right",
+    "threads_sidebar": {
+      "position": "right"
+    },
     "dock": "right",
     "default_model": {
       "provider": "google",
