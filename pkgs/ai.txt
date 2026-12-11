@@ -1,0 +1,6 @@
+# AI coding agents & desktop workspaces
+openai-codex
+opencode
+aur:antigravity-cli
+aur:claude-desktop
+aur:stably-orca-bin

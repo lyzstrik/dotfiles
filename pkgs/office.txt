@@ -1,0 +1,7 @@
+# Office productivity, diagrams, PDFs, and photos
+drawio-desktop
+shotwell
+aur:deckcraft-bin
+aur:gridcraft-bin
+aur:pdfcraft-bin
+aur:wordcraft-bin

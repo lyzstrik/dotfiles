@@ -1,8 +1,9 @@
 # Gaming & Proton/Wine stack (requires [multilib] repository)
-discord
 lutris
 prismlauncher
 steam
 wine-staging
 winetricks
+aur:epic-games-launcher-bin
+aur:linux-wallpaperengine-git
 aur:xpadneo-dkms

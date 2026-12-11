@@ -1,3 +1,4 @@
 # 3D modeling, CAD, and 3D printing
 freecad
 aur:orca-slicer-bin
+aur:solidcraft-bin

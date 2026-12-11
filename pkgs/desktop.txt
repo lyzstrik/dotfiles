@@ -4,6 +4,7 @@ awww
 cage
 cliphist
 dart-sass
+discord
 dunst
 ghostty
 glycin-gtk4
@@ -31,6 +32,7 @@ pamixer
 papirus-icon-theme
 pavucontrol
 playerctl
+plymouth
 polkit-gnome
 poppler
 qpdf
@@ -62,7 +64,10 @@ xclip
 xdg-desktop-portal-gtk
 xdg-desktop-portal-hyprland
 xsel
+aur:deezer
+aur:google-chrome
 aur:greetd-regreet-git
+aur:hyprmod
 aur:qogir-icon-theme
 aur:ttf-tabler-icons
 aur:wayle-bin

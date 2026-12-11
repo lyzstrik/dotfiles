@@ -11,7 +11,7 @@
 [push]
 	autoSetupRemote = true
 
-# Personal identity (name, email, signing key, SSH rewrites) lives outside
+# Personal identity (name, email, SSH signing keys) lives outside
 # this public repo in ~/.gitconfig.local (synced via your private profiles repo).
 [include]
 	path = ~/.gitconfig.local

@@ -13,6 +13,7 @@ helm
 jdk17-openjdk
 kind
 kubectl
+mariadb
 nasm
 ninja
 pnpm
@@ -26,4 +27,5 @@ uv
 vulkan-headers
 zed
 zizmor
+aur:android-sdk-cmdline-tools-latest
 aur:lefthook

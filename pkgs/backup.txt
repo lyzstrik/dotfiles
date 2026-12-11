@@ -1,0 +1,6 @@
+# Zero-knowledge Post-Quantum backup stack (zkeep dependencies & vault tools)
+age
+bitwarden-cli
+rclone
+restic
+aur:age-plugin-fido2-hmac

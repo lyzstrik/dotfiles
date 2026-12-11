@@ -1,4 +1,4 @@
-# Security, pentesting, networking, and reverse engineering tools
+# Security, pentesting, VPNs, networking, and reverse engineering tools
 ethtool
 hashcat
 hydra
@@ -19,4 +19,8 @@ yubikey-manager
 aur:burpsuite
 aur:chisel
 aur:ffuf
+aur:netbird
 aur:nuclei
+aur:vopono-git
+aur:wireguard-go-git
+aur:wireguard-gui-bin
