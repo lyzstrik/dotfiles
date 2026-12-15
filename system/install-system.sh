@@ -57,7 +57,7 @@ fi
 # 3. User Groups (docker, libvirt, video, input)
 echo -e "\n${BOLD}[3/4] Configuring User Groups...${RESET}"
 if [ -n "$TARGET_USER" ] && id "$TARGET_USER" >/dev/null 2>&1; then
-    for grp in docker libvirt video input; do
+    for grp in docker libvirt video input tss; do
         if getent group "$grp" >/dev/null 2>&1; then
             usermod -aG "$grp" "$TARGET_USER"
             echo "    Added '$TARGET_USER' to group '$grp'"

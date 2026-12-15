@@ -678,6 +678,12 @@ cmd_doctor() {
 cmd_setup_tpm() {
     log_section "Provisioning Local TPM 2.0 SSH & Git Signing Key"
 
+    if [ "$EUID" -eq 0 ]; then
+        log_err "Do not run 'setup-tpm' with sudo (it would write keys to /root/.ssh)."
+        log_info "Instead grant TPM access to your user: sudo usermod -aG tss \"\$USER\" && sg tss -c './dotfiles setup-tpm'"
+        exit 1
+    fi
+
     if ! command -v ssh-tpm-keygen >/dev/null 2>&1 || ! command -v ssh-tpm-agent >/dev/null 2>&1; then
         log_err "ssh-tpm-agent is not installed. Install it first (e.g., sudo pacman -S ssh-tpm-agent)."
         exit 1
@@ -685,6 +691,12 @@ cmd_setup_tpm() {
 
     if [ ! -e /dev/tpmrm0 ] && [ ! -e /dev/tpm0 ]; then
         log_err "No TPM 2.0 device (/dev/tpmrm0) detected on this machine."
+        exit 1
+    fi
+
+    if [ -e /dev/tpmrm0 ] && { [ ! -r /dev/tpmrm0 ] || [ ! -w /dev/tpmrm0 ]; }; then
+        log_err "No read/write permission on /dev/tpmrm0 (your user needs the 'tss' group)."
+        log_info "Run: sudo usermod -aG tss \"\$USER\" && sg tss -c 'cd \"$DOTFILES_DIR\" && ./dotfiles setup-tpm'"
         exit 1
     fi
 
