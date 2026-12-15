@@ -680,7 +680,7 @@ cmd_setup_tpm() {
 
     if [ "$EUID" -eq 0 ]; then
         log_err "Do not run 'setup-tpm' with sudo (it would write keys to /root/.ssh)."
-        log_info "Instead grant TPM access to your user: sudo usermod -aG tss \"\$USER\" && sg tss -c './dotfiles setup-tpm'"
+        log_info "Instead grant TPM access to your user: sudo usermod -aG tss \"\$USER\" && newgrp tss"
         exit 1
     fi
 
@@ -696,7 +696,7 @@ cmd_setup_tpm() {
 
     if [ -e /dev/tpmrm0 ] && { [ ! -r /dev/tpmrm0 ] || [ ! -w /dev/tpmrm0 ]; }; then
         log_err "No read/write permission on /dev/tpmrm0 (your user needs the 'tss' group)."
-        log_info "Run: sudo usermod -aG tss \"\$USER\" && sg tss -c 'cd \"$DOTFILES_DIR\" && ./dotfiles setup-tpm'"
+        log_info "Run: sudo usermod -aG tss \"\$USER\" && newgrp tss   (then re-run './dotfiles setup-tpm')"
         exit 1
     fi
 
