@@ -162,7 +162,10 @@ install_package_lists() {
 
         if [ ${#valid_pkgs[@]} -gt 0 ]; then
             log_info "Installing ${#valid_pkgs[@]} official packages..."
-            sudo pacman -S --needed --noconfirm "${valid_pkgs[@]}"
+            if ! sudo pacman -S --needed --noconfirm "${valid_pkgs[@]}"; then
+                log_warn "Non-interactive pacman install hit a conflict or prompt; retrying interactively so you can confirm replacements..."
+                sudo pacman -S --needed "${valid_pkgs[@]}"
+            fi
             log_ok "Official packages installed."
         fi
     fi
