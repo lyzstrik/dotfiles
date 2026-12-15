@@ -74,13 +74,13 @@ fi
 export do="--dry-run=client -o yaml"
 export now="--force --grace-period=0"
 
-# ArchKeeper optional post-update hook (toggle ON/OFF inside `archkeeper` -> Settings tab)
-_archkeeper_maybe_launch() {
+# kairn optional post-update hook (toggle ON/OFF inside `kairn` -> Settings tab)
+_kairn_maybe_launch() {
     local exit_code=$1
     shift
     [ "$exit_code" -ne 0 ] && return "$exit_code"
-    command -v archkeeper >/dev/null 2>&1 || return 0
-    archkeeper --check-hook || return 0
+    command -v kairn >/dev/null 2>&1 || return 0
+    kairn --check-hook || return 0
 
     local should_trigger=false
     if [ $# -eq 0 ]; then
@@ -94,10 +94,10 @@ _archkeeper_maybe_launch() {
 
     if [ "$should_trigger" = true ]; then
         local reply
-        printf '\n\033[1;34m[ArchKeeper]\033[0m Open TUI to triage packages / clean caches? [Y/n]: '
+        printf '\n\033[1;34m[kairn]\033[0m Open TUI to triage packages / clean caches? [Y/n]: '
         read -r reply
         if [[ -z "$reply" || "$reply" =~ ^[Yy]$ ]]; then
-            archkeeper --post-update
+            kairn --post-update
         fi
     fi
 }
@@ -105,14 +105,14 @@ _archkeeper_maybe_launch() {
 if command -v paru >/dev/null 2>&1; then
     paru() {
         command paru "$@"
-        _archkeeper_maybe_launch $? "$@"
+        _kairn_maybe_launch $? "$@"
     }
 fi
 
 if command -v yay >/dev/null 2>&1; then
     yay() {
         command yay "$@"
-        _archkeeper_maybe_launch $? "$@"
+        _kairn_maybe_launch $? "$@"
     }
 fi
 
