@@ -42,20 +42,34 @@ Commands:
 EOF
 }
 
-# Dynamic backup of any conflicting non-symlink files before running stow
+# Dynamic backup of any conflicting files or foreign symlinks before running stow
 backup_conflicts_for_packages() {
     local -a pkgs=("$@")
     local backup_dir
     backup_dir="$HOME/.dotfiles_backup_$(date +%Y%m%d_%H%M%S)"
     local backed_up=0
 
-    local pkg pkg_dir rel target
+    local pkg pkg_dir rel target expected_src link_raw resolved_link
     for pkg in "${pkgs[@]}"; do
         pkg_dir="$DOTFILES_DIR/configs/$pkg"
         [ -d "$pkg_dir" ] || continue
         while IFS= read -r rel; do
             target="$HOME/$rel"
-            if [ -e "$target" ] && [ ! -L "$target" ]; then
+            expected_src=$(realpath -m -s "$pkg_dir/$rel")
+            if [ -L "$target" ]; then
+                link_raw=$(readlink "$target")
+                if [[ "$link_raw" == /* ]]; then
+                    resolved_link=$(realpath -m -s "$link_raw")
+                else
+                    resolved_link=$(realpath -m -s "$(dirname "$target")/$link_raw")
+                fi
+                if [ "$resolved_link" != "$expected_src" ]; then
+                    mkdir -p "$backup_dir/$(dirname "$rel")"
+                    mv "$target" "$backup_dir/$rel"
+                    log_warn "Backed up foreign symlink: ~/$rel -> $backup_dir/$rel"
+                    backed_up=$((backed_up + 1))
+                fi
+            elif [ -e "$target" ]; then
                 mkdir -p "$backup_dir/$(dirname "$rel")"
                 mv "$target" "$backup_dir/$rel"
                 log_warn "Backed up conflicting file: ~/$rel -> $backup_dir/$rel"
@@ -65,7 +79,7 @@ backup_conflicts_for_packages() {
     done
 
     if [ "$backed_up" -gt 0 ]; then
-        log_ok "Backed up $backed_up conflicting file(s) to $backup_dir"
+        log_ok "Backed up $backed_up conflicting item(s) to $backup_dir"
     fi
 }
 
@@ -123,9 +137,28 @@ cmd_stow() {
         return 0
     fi
 
+    # Pause running wayle panel if stowing wayle over a non-symlink config.toml
+    # (wayle watches config.toml and immediately recreates it if moved while running)
+    local restart_wayle=false
+    local p
+    for p in "${pkgs[@]}"; do
+        if [ "$p" = "wayle" ] && [ ! -L "$HOME/.config/wayle/config.toml" ] && pgrep -f 'wayle' >/dev/null 2>&1; then
+            log_info "Pausing running wayle panel while stowing wayle config..."
+            wayle panel stop >/dev/null 2>&1 || pkill -x wayle >/dev/null 2>&1 || true
+            sleep 0.4
+            restart_wayle=true
+            break
+        fi
+    done
+
     backup_conflicts_for_packages "${pkgs[@]}"
     stow --no-folding -v -R -d "$DOTFILES_DIR/configs" -t "$HOME" "${pkgs[@]}"
     log_ok "Stowed (${#pkgs[@]} packages) with --no-folding."
+
+    if [ "$restart_wayle" = true ] && command -v wayle >/dev/null 2>&1; then
+        nohup wayle panel start >/dev/null 2>&1 &
+        log_ok "Restarted wayle panel."
+    fi
 }
 
 select_profile_interactive() {
