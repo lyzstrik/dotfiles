@@ -15,6 +15,7 @@ step-cli
 tailscale
 wireguard-tools
 wireshark-qt
+yubico-piv-tool
 yubikey-manager
 aur:burpsuite
 aur:chisel
@@ -24,3 +25,4 @@ aur:nuclei
 aur:vopono-git
 aur:wireguard-go-git
 aur:wireguard-gui-bin
+aur:yubico-authenticator-bin

@@ -3,6 +3,7 @@ actionlint
 bun
 clang
 cmake
+cosign
 debuginfod
 docker
 docker-compose
@@ -16,10 +17,12 @@ kubectl
 mariadb
 nasm
 ninja
+opensc
 pnpm
 podman
 python-websockets
 rustup
+ssh-tpm-agent
 terraform
 terragrunt
 typst
