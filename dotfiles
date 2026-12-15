@@ -31,6 +31,10 @@ Commands:
       Link or unlink configs from configs/ using GNU Stow (--no-folding).
   profile <list | show [name] | use <name> | init [url] | add-pkg <profile> <pkg> | exclude-pkg <profile> <pkg> | pull | push>
       Manage machine profiles and private profiles backend.
+  setup-tpm
+      Provision this machine's local TPM 2.0 SSH/Git signing key (~/.ssh/id_tpm_workstation).
+  unlock-rclone
+      Decrypt shared/rclone.conf.age from private profiles repo using a hardware key.
   doctor
       Run profile-aware health, symlink, GPU, audio, and security diagnostics.
   check-secrets
@@ -285,6 +289,9 @@ cmd_install() {
     apply_profile_personal_overrides "$selected_profile"
 
     systemctl --user enable pipewire pipewire-pulse wireplumber 2>/dev/null || true
+    if systemctl --user list-unit-files ssh-tpm-agent.socket >/dev/null 2>&1; then
+        systemctl --user enable --now ssh-tpm-agent.socket 2>/dev/null || true
+    fi
 
     # 7. Optional System-Level Provisioning
     log_section "[7/7] System Provisioning (/etc)"
@@ -422,8 +429,9 @@ cmd_sync() {
         log_ok "All installed packages are already classified."
     fi
 
-    # 2. Push private profiles repo changes
+    # 2. Export safe hardware-bound / encrypted personal configs & push private profiles repo
     log_section "Private Profiles Repository"
+    export_personal_configs_to_profiles
     push_profiles_backend "chore(profiles): sync updates from $active"
 
     # 3. Scan & push public dotfiles repo changes
@@ -634,6 +642,128 @@ cmd_doctor() {
     return "$errors"
 }
 
+cmd_setup_tpm() {
+    log_section "Provisioning Local TPM 2.0 SSH & Git Signing Key"
+
+    if ! command -v ssh-tpm-keygen >/dev/null 2>&1 || ! command -v ssh-tpm-agent >/dev/null 2>&1; then
+        log_err "ssh-tpm-agent is not installed. Install it first (e.g., sudo pacman -S ssh-tpm-agent)."
+        exit 1
+    fi
+
+    if [ ! -e /dev/tpmrm0 ] && [ ! -e /dev/tpm0 ]; then
+        log_err "No TPM 2.0 device (/dev/tpmrm0) detected on this machine."
+        exit 1
+    fi
+
+    mkdir -p "$HOME/.ssh"
+    chmod 700 "$HOME/.ssh"
+
+    if systemctl --user list-unit-files ssh-tpm-agent.socket >/dev/null 2>&1; then
+        systemctl --user enable --now ssh-tpm-agent.socket
+        log_ok "Enabled and started ssh-tpm-agent.socket"
+    fi
+
+    local key_base="$HOME/.ssh/id_tpm_workstation"
+    local host_label
+    host_label="$(hostname 2>/dev/null || uname -n)"
+
+    if [ -f "${key_base}.pub" ]; then
+        log_ok "Local TPM key already exists: ${key_base}.pub"
+    else
+        log_info "Generating TPM 2.0 hardware-bound ECDSA key for '${host_label}'..."
+        ssh-tpm-keygen -f "$key_base" -C "$(whoami)@${host_label}-tpm"
+        chmod 600 "${key_base}.tpm" 2>/dev/null || true
+        chmod 644 "${key_base}.pub"
+        log_ok "Generated ${key_base}.pub"
+    fi
+
+    local email pub_line
+    email=$(git config --get user.email 2>/dev/null || true)
+    pub_line=$(cat "${key_base}.pub")
+    if [ -n "$email" ]; then
+        local tmp
+        tmp=$(mktemp)
+        printf '%s %s\n' "$email" "$pub_line" > "$tmp"
+        merge_unique_lines_file "$tmp" "$HOME/.ssh/allowed_signers" 600
+        local proot
+        proot=$(get_profiles_root)
+        if [ -n "$proot" ] && [ -d "$proot/shared/ssh" ]; then
+            merge_unique_lines_file "$tmp" "$proot/shared/ssh/allowed_signers" 600
+        fi
+        rm -f "$tmp"
+        log_ok "Added TPM public key to ~/.ssh/allowed_signers"
+    fi
+
+    sync_git_signing_config
+
+    echo ""
+    log_info "Public key to register on GitHub (Authentication + Signing):"
+    echo "  $pub_line"
+
+    if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
+        if confirm "Upload this TPM key to GitHub now via gh CLI (auth + signing)?" "Y"; then
+            local title="${host_label}-tpm"
+            gh ssh-key add "${key_base}.pub" --title "$title" --type authentication || true
+            gh ssh-key add "${key_base}.pub" --title "$title" --type signing || true
+            log_ok "Registered TPM key '${title}' on GitHub."
+        fi
+    fi
+}
+
+cmd_unlock_rclone() {
+    log_section "Decrypting rclone Configuration (Post-Quantum age)"
+
+    local proot
+    proot=$(get_profiles_root)
+    local enc_file="${proot:+$proot/shared/rclone.conf.age}"
+    if [ -z "$proot" ] || [ ! -f "$enc_file" ]; then
+        log_err "Encrypted rclone config not found in private profiles repo (shared/rclone.conf.age)."
+        exit 1
+    fi
+
+    if ! command -v age >/dev/null 2>&1; then
+        log_err "age is not installed. Install it first (sudo pacman -S age)."
+        exit 1
+    fi
+
+    local identity=""
+    if grep -q '^0402$' /sys/bus/usb/devices/*/idProduct 2>/dev/null && [ -f "$HOME/.config/zkeep/keys/bio.identity" ]; then
+        identity="$HOME/.config/zkeep/keys/bio.identity"
+        log_info "Detected YubiKey Bio (USB 0402) -> using bio.identity"
+    elif grep -q '^0407$' /sys/bus/usb/devices/*/idProduct 2>/dev/null && [ -f "$HOME/.config/zkeep/keys/5nfc.identity" ]; then
+        identity="$HOME/.config/zkeep/keys/5nfc.identity"
+        log_info "Detected YubiKey 5 NFC (USB 0407) -> using 5nfc.identity"
+    else
+        local cand
+        for cand in "$HOME"/.config/zkeep/keys/*.identity; do
+            [ -f "$cand" ] && { identity="$cand"; break; }
+        done
+    fi
+
+    if [ -z "$identity" ]; then
+        log_err "No identity file found in ~/.config/zkeep/keys/. Plug in a YubiKey or run './dotfiles pull' first."
+        exit 1
+    fi
+
+    mkdir -p "$HOME/.config/rclone"
+    chmod 700 "$HOME/.config/rclone"
+    local tmp
+    tmp=$(mktemp)
+    if age -d -i "$identity" -o "$tmp" "$enc_file"; then
+        install -m 600 "$tmp" "$HOME/.config/rclone/rclone.conf"
+        rm -f "$tmp"
+        log_ok "Restored ~/.config/rclone/rclone.conf (mode 600)."
+        if command -v rclone >/dev/null 2>&1; then
+            log_info "Available rclone remotes:"
+            rclone listremotes | sed 's/^/  - /'
+        fi
+    else
+        rm -f "$tmp"
+        log_err "Decryption failed. Ensure your YubiKey is plugged in and try again."
+        exit 1
+    fi
+}
+
 main() {
     local cmd="${1:-help}"
     shift || true
@@ -644,6 +774,8 @@ main() {
         sync|push)     cmd_sync "$@" ;;
         stow)          cmd_stow "$@" ;;
         profile)       cmd_profile "$@" ;;
+        setup-tpm)     cmd_setup_tpm "$@" ;;
+        unlock-rclone) cmd_unlock_rclone "$@" ;;
         doctor)        cmd_doctor "$@" ;;
         check-secrets) scan_repo_for_secrets "$DOTFILES_DIR" "true" ;;
         help|--help|-h) usage ;;
