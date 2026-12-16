@@ -19,7 +19,8 @@ if command -v linux-wallpaperengine >/dev/null 2>&1 && [ -d "$WORKSHOP_PATH" ] &
 fi
 
 # Static wallpaper from ~/.config/hypr/wallpaper via wayle (preferred) -> awww -> swww
-WALLPAPER=$(find "$WALLPAPER_DIR" -type f \( -name "*.jpg" -o -name "*.png" -o -name "*.webp" \) 2>/dev/null | shuf -n 1 || true)
+# Use `find -L` because GNU Stow (--no-folding) links each wallpaper as a symlink.
+WALLPAPER=$(find -L "$WALLPAPER_DIR" -type f \( -name "*.jpg" -o -name "*.png" -o -name "*.webp" \) 2>/dev/null | shuf -n 1 || true)
 [ -z "$WALLPAPER" ] && exit 0
 
 if command -v wayle >/dev/null 2>&1; then
@@ -29,12 +30,17 @@ if command -v wayle >/dev/null 2>&1; then
     done
 fi
 
+SET_OK=false
 if command -v wayle >/dev/null 2>&1 && pgrep -f "wayle (shell|panel)" >/dev/null 2>&1; then
-    wayle wallpaper set --fit fill "$WALLPAPER" 2>/dev/null || true
-elif command -v awww >/dev/null 2>&1; then
+    if wayle wallpaper set --fit fill "$WALLPAPER" 2>/dev/null; then
+        SET_OK=true
+    fi
+fi
+
+if [ "$SET_OK" = false ] && command -v awww >/dev/null 2>&1; then
     pgrep -x awww-daemon >/dev/null 2>&1 || (awww-daemon >/dev/null 2>&1 & sleep 0.5)
     awww img "$WALLPAPER" --transition-type fade --transition-fps 60 2>/dev/null || true
-elif command -v swww >/dev/null 2>&1; then
+elif [ "$SET_OK" = false ] && command -v swww >/dev/null 2>&1; then
     pgrep -x swww-daemon >/dev/null 2>&1 || (swww-daemon >/dev/null 2>&1 & sleep 0.5)
     swww img "$WALLPAPER" --transition-type fade --transition-fps 60 2>/dev/null || true
 fi
