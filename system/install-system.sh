@@ -28,18 +28,22 @@ RESET="\033[0m"
 
 echo -e "${BOLD}=== System Configuration & Service Provisioning ===${RESET}\n"
 
-# 1. Greetd & ReGreet Login Manager Setup (only if installed)
-echo -e "${BOLD}[1/4] Configuring Greetd & ReGreet Display Manager...${RESET}"
+# 1. Greetd Login Manager Setup (only if greetd AND hyprgreet launcher are installed)
+echo -e "${BOLD}[1/4] Configuring Greetd Display Manager...${RESET}"
 if command -v greetd >/dev/null 2>&1; then
-    mkdir -p /etc/greetd /usr/share/backgrounds
-    [ -f "$SCRIPT_DIR/etc/greetd/config.toml" ] && cp -v "$SCRIPT_DIR/etc/greetd/config.toml" /etc/greetd/config.toml
-    [ -f "$SCRIPT_DIR/etc/greetd/regreet.toml" ] && cp -v "$SCRIPT_DIR/etc/greetd/regreet.toml" /etc/greetd/regreet.toml
-    [ -f "$SCRIPT_DIR/backgrounds/login-bg.png" ] && cp -v "$SCRIPT_DIR/backgrounds/login-bg.png" /usr/share/backgrounds/login-bg.png
-    if id "greeter" >/dev/null 2>&1; then
-        chown -R greeter:greeter /etc/greetd 2>/dev/null || true
+    if [ -x /usr/lib/hyprgreet/hyprgreet-launcher ]; then
+        mkdir -p /etc/greetd /usr/share/backgrounds
+        [ -f "$SCRIPT_DIR/etc/greetd/config.toml" ] && cp -v "$SCRIPT_DIR/etc/greetd/config.toml" /etc/greetd/config.toml
+        [ -f "$SCRIPT_DIR/etc/greetd/regreet.toml" ] && cp -v "$SCRIPT_DIR/etc/greetd/regreet.toml" /etc/greetd/regreet.toml
+        [ -f "$SCRIPT_DIR/backgrounds/login-bg.png" ] && cp -v "$SCRIPT_DIR/backgrounds/login-bg.png" /usr/share/backgrounds/login-bg.png
+        if id "greeter" >/dev/null 2>&1; then
+            chown -R greeter:greeter /etc/greetd 2>/dev/null || true
+        fi
+        systemctl enable greetd.service 2>/dev/null || true
+        echo -e "${GREEN}[✓] Greetd configured for hyprgreet and enabled.${RESET}"
+    else
+        echo "[!] hyprgreet is not installed (/usr/lib/hyprgreet/hyprgreet-launcher missing) — skipping /etc/greetd/config.toml to avoid breaking boot."
     fi
-    systemctl enable greetd.service 2>/dev/null || true
-    echo -e "${GREEN}[✓] Greetd configured and enabled.${RESET}"
 else
     echo "[*] greetd not installed — skipping login manager setup."
 fi
